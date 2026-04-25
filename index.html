@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="UTF-8">
+<title>Snake games</title>
+
+<style>
+body {
+  margin: 0;
+  background: radial-gradient(circle at top, #080cda, #07e9e9);
+  font-family: Arial;
+  color: rgb(0, 0, 0);
+  height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+}
+
+/* GLASS UI */
+.panel {
+  position: absolute;
+  text-align: center;
+  padding: 20px;
+  border-radius: 16px;
+  backdrop-filter: blur(6px);
+  min-width: 260px;
+}
+
+h1 {
+  color: #0d0e0dd7;
+  text-shadow: 0 0 12px #0d0e0d;
+  margin-bottom: 10px;
+}
+
+button {
+  padding: 12px 20px;
+  margin: 6px;
+  border: none;
+  border-radius: 10px;
+  background: linear-gradient(45deg, #f2efff, #f2efff);
+  color: rgb(20, 20, 20);
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:active { transform: scale(0.95); }
+
+canvas {
+  background: #e4e9e6;
+  border: 2px solid #e4e9e6;
+  border-radius: 10px;
+  display: none;
+  box-shadow: 0 0 20px rgba(238, 237, 237, 0.2);
+}
+
+/* INFO */
+.info {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: none;
+  font-size: 14px;
+  background: rgba(228, 230, 228, 0.5);
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+
+/* MOBILE CONTROLS */
+#controls {
+  position: absolute;
+  bottom: 60px;
+  display: none;
+  text-align: center;
+}
+
+.ctrl-row {
+  display: flex;
+  justify-content: center;
+}
+
+.ctrl {
+  width: 80px;
+  height: 70px;
+  margin: 7px;
+  font-size: 22px;
+  border-radius: 12px;
+  border: none;
+  background: rgba(255, 255, 255, 0.6);
+  color: black;
+}
+#levelPopup{
+  position:absolute;
+  color:rgb(29, 3, 175);
+  font-size:40px;
+  font-weight:bold;
+  text-shadow:0 0 20px #171817;
+  display:none;
+  transform:scale(0.5);
+  opacity:0;
+  transition:0.4s ease;
+}
+.hud {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 15px;
+  background: rgba(6, 230, 17, 0.6);
+  padding: 10px 20px;
+  border-radius: 12px;
+  border: 1px solid #1010df;
+  font-weight: bold;
+  box-shadow: 0 0 15px #0611aa;
+  font-family: Arial;
+}
+.hud span {
+  color: #0d46c2;
+}
+html, body {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+}
+</style>
+</head>
+
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+
+
+<body>
+
+<audio id="bgMusic" loop>
+  <source src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_c8b5c7b7c3.mp3?filename=retro-game-arcade-116845.mp3" type="audio/mpeg">
+</audio>
+
+<!-- MENU -->
+<div id="menu" class="panel">
+  <h1>Snake games</h1>
+  <button onclick="startGame()">START - GAME</button><br>
+  <button onclick="openSettings()">SETTINGS</button><br>
+  <button onclick="openCredits()">CREDITS</button>
+</div>
+
+<!-- SETTINGS -->
+<div id="settings" class="panel" style="display:none;">
+  <h1>SETTINGS</h1>
+  <p>Sound</p>
+  <input type="range" min="0" max="1" step="0.1" value="0.5" oninput="setVolume(this.value)">
+  <br>
+  <button onclick="back()">BACK</button>
+</div>
+
+<!-- CREDITS -->
+<div id="credits" class="panel" style="display:none;">
+  <h1>CREDITS</h1>
+  <p>Igra je napravljena od strane <b>Aleksandara</b></p>
+  <p>Demo verzija <b>v0.1</b></p>
+  <button onclick="back()">BACK</button>
+</div>
+
+<!-- GAME OVER -->
+<div id="gameOver" class="panel" style="display:none;">
+  <h1>Game Over</h1>
+  <p id="finalScore"></p>
+  <button onclick="startGame()">RESUME</button>
+</div>
+
+<canvas id="game" width="400" height="400"></canvas>
+
+<div id="levelPopup">LEVEL UP</div>
+
+<div class="info">
+  Score: <span id="score">0</span> |
+  Level: <span id="level">1</span> |
+  ❤️ <span id="lives">3</span>
+</div>
+
+<!-- MOBILE CONTROLS -->
+<div id="controls">
+  <div class="ctrl-row">
+    <button class="ctrl" onclick="setDir('UP')">⬆</button>
+  </div>
+  <div class="ctrl-row">
+    <button class="ctrl" onclick="setDir('LEFT')">⬅</button>
+    <button class="ctrl" onclick="setDir('DOWN')">⬇</button>
+    <button class="ctrl" onclick="setDir('RIGHT')">➡</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+// fix za roundRect (da radi svuda)
+if (!CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+    this.beginPath();
+    this.moveTo(x+r, y);
+    this.lineTo(x+w-r, y);
+    this.lineTo(x+w, y+r);
+    this.lineTo(x+w, y+h-r);
+    this.lineTo(x+w-r, y+h);
+    this.lineTo(x+r, y+h);
+    this.lineTo(x, y+h-r);
+    this.lineTo(x, y+r);
+    this.closePath();
+  }
+}
+
+let maze = [];
+let inMazeLevel = false;
+
+const box = 20;
+
+let snake, food, dir;
+let score, level, lives, speed, game;
+
+let volume = 0.5;
+
+// 🔊 SOUND (REAL FIX)
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+function playSound(type){
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+
+  o.connect(g);
+  g.connect(audioCtx.destination);
+
+  g.gain.value = volume;
+
+  if(type==="eat"){
+    o.type="sine";
+    o.frequency.setValueAtTime(500, audioCtx.currentTime);
+    o.frequency.exponentialRampToValueAtTime(900, audioCtx.currentTime + 0.1);
+  }
+
+  if(type==="die"){
+    o.type="sawtooth";
+    o.frequency.setValueAtTime(300, audioCtx.currentTime);
+    o.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 0.3);
+  }
+
+  if(type==="level"){
+    o.type="triangle";
+    o.frequency.setValueAtTime(600, audioCtx.currentTime);
+    o.frequency.linearRampToValueAtTime(1200, audioCtx.currentTime + 0.2);
+  }
+
+  o.start();
+  o.stop(audioCtx.currentTime + 0.2);
+}
+
+const levelPopup = document.getElementById("levelPopup");
+function showLevelUp(level){
+  levelPopup.innerText = "LEVEL " + level;
+  levelPopup.style.display = "block";
+
+  // restart animacije
+  levelPopup.style.opacity = "0";
+  levelPopup.style.transform = "scale(0.5)";
+
+  setTimeout(()=>{
+    levelPopup.style.opacity = "1";
+    levelPopup.style.transform = "scale(1.2)";
+  }, 50);
+
+  setTimeout(()=>{
+    levelPopup.style.opacity = "0";
+    levelPopup.style.transform = "scale(0.5)";
+  }, 900);
+
+  setTimeout(()=>{
+    levelPopup.style.display = "none";
+  }, 1200);
+}
+
+// UI
+function updateUI(){
+  document.getElementById("score").innerText = score;
+  document.getElementById("level").innerText = level;
+  document.getElementById("lives").innerText = lives;
+}
+
+// MENU
+function startGame(){
+
+  audioCtx.resume();
+  canvas.style.display = "block";
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+ctx.fillStyle = "#0a811e";
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const music = document.getElementById("bgMusic");
+  music.volume = volume;
+  music.play().catch(err => console.log("Music blocked:", err));
+
+  document.getElementById("bgMusic").play();
+  document.getElementById("menu").style.display="none";
+  document.getElementById("settings").style.display="none";
+  document.getElementById("credits").style.display="none";
+  document.getElementById("gameOver").style.display="none";
+
+  canvas.style.display="block";
+  document.querySelector(".info").style.display="block";
+  document.getElementById("controls").style.display="block";
+
+  snake = [
+  {x: 9*box, y: 9*box},
+  {x: 8*box, y: 9*box}
+];
+  food=randomFood();
+  dir="RIGHT";
+
+  score=0;
+  level=1;
+  lives=3;
+  speed=193;
+
+  updateUI();
+
+  clearInterval(game);
+  game=setInterval(draw,speed);
+}
+
+// SETTINGS
+function openSettings(){
+  document.getElementById("menu").style.display="none";
+  document.getElementById("settings").style.display="block";
+}
+
+function openCredits(){
+  document.getElementById("menu").style.display="none";
+  document.getElementById("credits").style.display="block";
+}
+
+function back(){
+  document.getElementById("menu").style.display="block";
+  document.getElementById("settings").style.display="none";
+  document.getElementById("credits").style.display="none";
+}
+
+function setVolume(v){
+  volume = v;
+  document.getElementById("bgMusic").volume = v;
+}
+
+// CONTROLS
+function setDir(d){ dir=d; }
+
+document.addEventListener("keydown", e=>{
+  if(e.key==="ArrowLeft"&&dir!=="RIGHT")dir="LEFT";
+  if(e.key==="ArrowRight"&&dir!=="LEFT")dir="RIGHT";
+  if(e.key==="ArrowUp"&&dir!=="DOWN")dir="UP";
+  if(e.key==="ArrowDown"&&dir!=="UP")dir="DOWN";
+});
+
+// FOOD
+function randomFood(){
+  return {
+    x:Math.floor(Math.random()*20)*box,
+    y:Math.floor(Math.random()*20)*box
+  };
+}
+
+// COLLISION
+function col(h,arr){
+  return arr.some(p=>p.x===h.x&&p.y===h.y);
+}
+
+// DIE
+function die(){
+  playSound("die");
+  lives--;
+  updateUI();
+
+  if(lives<=0){
+    clearInterval(game);
+
+    document.getElementById("bgMusic").pause();
+    document.getElementById("bgMusic").currentTime = 0;
+
+    document.getElementById("gameOver").style.display="block";
+    document.getElementById("finalScore").innerText="Score: "+score;
+
+    canvas.style.display="none";
+    document.querySelector(".info").style.display="none";
+    document.getElementById("controls").style.display="none";
+  } else {
+     snake = [
+  {x: 9*box, y: 9*box},
+  {x: 8*box, y: 9*box}
+];
+    dir="RIGHT";
+  }
+}
+
+function draw(){
+  // background
+  ctx.fillStyle = "#0a811e";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  // grid (lagano, ne crni blokovi)
+  ctx.fillStyle = "rgba(0,0,0,0.05)";
+
+  for(let i=0;i<400;i+=40){
+    ctx.fillRect(i,0,1,400);
+    ctx.fillRect(0,i,400,1);
+  }
+  // food
+  ctx.fillStyle="red";
+  ctx.beginPath();
+  ctx.arc(food.x+10,food.y+10,8,0,Math.PI*2);
+  ctx.fill();
+
+  let head={x:snake[0].x,y:snake[0].y};
+
+  if(dir==="LEFT")head.x-=box;
+  if(dir==="RIGHT")head.x+=box;
+  if(dir==="UP")head.y-=box;
+  if(dir==="DOWN")head.y+=box;
+
+// zidovi (WRAP SISTEM)
+if(head.x < 0) head.x = canvas.width - box;
+else if(head.x >= canvas.width) head.x = 0;
+
+if(head.y < 0) head.y = canvas.height - box;
+else if(head.y >= canvas.height) head.y = 0;
+
+// samoudar (ostaje death)
+if(col(head, snake)){
+  die();
+  return;
+}
+
+if(head.x === food.x && head.y === food.y){
+
+  score++;
+  playSound("eat");
+  food = randomFood();
+
+  // 👅 JEZIK ANIMACIJA
+  tongueTimer = 12;
+  tongueFrame = 0;
+  updateUI();
+
+if(score % 10 === 0){
+  level++;
+  playSound("level");
+  showLevelUp(level);
+  updateUI();
+
+  speed = Math.max(80, speed - 10);
+  clearInterval(game);
+  game = setInterval(draw, speed);
+}
+
+    updateUI();
+  } else {
+    snake.pop();
+  }
+  snake.unshift(head);
+
+// 🐍 GLATKA LINIJA ZMIJE
+ctx.lineJoin = "round";
+ctx.lineCap = "round";
+
+ctx.strokeStyle = "#00bfff";
+ctx.lineWidth = box - 5;
+
+ctx.beginPath();
+
+// start (glava)
+ctx.moveTo(
+  snake[0].x + box / 2,
+  snake[0].y + box / 2
+);
+
+// telo
+for(let i = 1; i < snake.length; i++){
+  let s = snake[i];
+
+  ctx.lineTo(
+    s.x + box / 2,
+    s.y + box / 2
+  );
+}
+
+ctx.stroke();
+
+
+// 🐍 GLAVA (KRUG NA VRHU)
+let h = snake[0];
+
+ctx.fillStyle = "#00bfff";
+ctx.beginPath();
+ctx.arc(
+  h.x + box/2,
+  h.y + box/2,
+  box/2,
+  0,
+  Math.PI * 2
+);
+ctx.fill();
+
+
+// 👀 OČI
+ctx.fillStyle = "white";
+
+let ox = 0, oy = 0;
+
+if(dir === "RIGHT") ox = 3;
+if(dir === "LEFT")  ox = -3;
+if(dir === "DOWN")  oy = 3;
+if(dir === "UP")    oy = -3;
+
+ctx.beginPath();
+ctx.arc(h.x + 7 + ox,  h.y + 7 + oy,  2.2, 0, Math.PI * 2);
+ctx.arc(h.x + 13 + ox, h.y + 7 + oy,  2.2, 0, Math.PI * 2);
+ctx.fill();
+
+
+// 👁 ZENICE
+ctx.fillStyle = "black";
+
+ctx.beginPath();
+ctx.arc(h.x + 7 + ox,  h.y + 7 + oy,  1, 0, Math.PI * 2);
+ctx.arc(h.x + 13 + ox, h.y + 7 + oy,  1, 0, Math.PI * 2);
+ctx.fill();
+
+// 👅 ANIMIRANI JEZIK
+if(tongueTimer > 0){
+
+  let h = snake[0];
+
+  ctx.strokeStyle = "red";
+  ctx.lineWidth = 3;
+  ctx.lineCap = "round";
+
+  let baseX = h.x + box/2;
+  let baseY = h.y + box/2;
+
+  let dx = 0, dy = 0;
+
+  if(dir === "RIGHT") dx = 1;
+  if(dir === "LEFT")  dx = -1;
+  if(dir === "UP")    dy = -1;
+  if(dir === "DOWN")  dy = 1;
+
+  // 🔥 ANIMACIJA (izlazi pa se vraća)
+  let progress = (12 - tongueTimer) / 12;
+
+  // ide napred pa nazad (bounce efekat)
+  let length = Math.sin(progress * Math.PI) * 18;
+
+  ctx.beginPath();
+  ctx.moveTo(baseX, baseY);
+  ctx.lineTo(baseX + dx * length, baseY + dy * length);
+  ctx.stroke();
+
+  tongueTimer--;
+}
+}
+</script>
+
+
+</body>
+</html>
